@@ -115,6 +115,12 @@ class PDFExtractor:
         if not text:
             return text
 
+        # PyMuPDF4LLM can split an astral glyph (e.g. a math-alphabet chi in a
+        # table cell) into UTF-16 surrogates. Recombine valid pairs, then drop
+        # lone surrogates: they cannot be UTF-8 encoded, so the embedding
+        # tokenizer and the index writers reject the whole file.
+        text = text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
+
         # Convert tabs to spaces (PyMuPDF4LLM doesn't handle tabs)
         text = text.replace("\t", " ")
 

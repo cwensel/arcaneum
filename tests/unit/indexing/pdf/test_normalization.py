@@ -50,6 +50,18 @@ class TestWhitespaceNormalization:
         result = self.extractor._normalize_whitespace_edge_cases(input_text)
         assert result == expected
 
+    def test_lone_surrogate_removed(self):
+        """A lone surrogate (pymupdf4llm table cell, e.g. a split chi-squared
+        glyph) cannot be UTF-8 encoded and makes the embedding tokenizer fail."""
+        result = self.extractor._normalize_whitespace_edge_cases("|_\ud835_<sup>2</sup>|_p_|")
+        assert result == "|__<sup>2</sup>|_p_|"
+        result.encode("utf-8")
+
+    def test_surrogate_pair_recombined(self):
+        """A valid high/low surrogate pair becomes the single code point it encodes."""
+        result = self.extractor._normalize_whitespace_edge_cases("chi \ud835\udf12 test")
+        assert result == "chi \U0001d712 test"
+
     def test_empty_text(self):
         """Test empty text handling."""
         assert self.extractor._normalize_whitespace_edge_cases("") == ""

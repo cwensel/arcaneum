@@ -1,7 +1,8 @@
 """Regression tests for sync backfill helpers."""
 
+from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -255,6 +256,7 @@ def test_backfill_meili_to_qdrant_preserves_pdf_section_metadata(monkeypatch, tm
                 "page_number": 3,
                 "section_type": "references",
                 "section_title": "References",
+                "section_offset": 0,
             },
         }
     ]
@@ -282,6 +284,72 @@ def test_backfill_meili_to_qdrant_preserves_pdf_section_metadata(monkeypatch, tm
     point = qdrant.upsert.call_args_list[0].kwargs["points"][0]
     assert point.payload["section_type"] == "references"
     assert point.payload["section_title"] == "References"
+    assert point.payload["section_offset"] == 0
+
+
+@pytest.mark.parametrize("backfill", [False, True], ids=["index", "parity-backfill"])
+def test_corpus_sync_stores_section_offset(tmp_path, backfill):
+    """Both Qdrant write sites of a sync keep the offset, 0 included."""
+    source = (tmp_path / "paper.pdf").resolve()
+    source.write_bytes(b"%PDF-1.4\n")
+    offsets = [0, 412, None]
+    chunks = [
+        {
+            "text": f"Chunk {index} of the paper.",
+            "metadata": {
+                "section_type": "unknown" if offset is None else "body",
+                "section_title": None if offset is None else "Results",
+                "section_offset": offset,
+            },
+        }
+        for index, offset in enumerate(offsets)
+    ]
+    qdrant = MagicMock()
+    meili = MagicMock()
+    meili.health_check.return_value = True
+    meili.index_exists.return_value = True
+    manifests = MagicMock()
+    manifests.get_unindexed_files.return_value = ([] if backfill else [source], [])
+    manifests._get_indexed_file_paths_set.return_value = set()
+    manifests.find_file_by_content_hash.return_value = []
+    embedding_client = MagicMock()
+    embedding_client.embed.side_effect = lambda texts, *_a, **_k: [[0.1, 0.2] for _ in texts]
+    targets = {
+        "create_qdrant_client": MagicMock(return_value=qdrant),
+        "get_meili_client": MagicMock(return_value=meili),
+        "get_collection_type": MagicMock(return_value="pdf"),
+        "get_collection_metadata": MagicMock(return_value={"model": "arctic-m"}),
+        "_maybe_backfill_legacy_prompt_policy": MagicMock(
+            side_effect=lambda q, c, t, m, metadata, o: (metadata, [])
+        ),
+        "MetadataBasedSync": MagicMock(return_value=manifests),
+        "_ensure_file_manifests": MagicMock(),
+        "EmbeddingClient": MagicMock(return_value=embedding_client),
+        "_report_embedding_backend": MagicMock(),
+        "_finalize_embedding_clients": MagicMock(),
+        "_plan_parity_backfill": MagicMock(return_value=([], [str(source)])),
+        "chunk_pdf_file": MagicMock(return_value=chunks),
+        "interaction_logger": MagicMock(),
+    }
+    with ExitStack() as stack:
+        for name, value in targets.items():
+            stack.enter_context(patch.object(sync_module, name, value))
+        try:
+            sync_module._sync_directory_locked(
+                "Papers", (str(source),), None, "arctic-m", None, not backfill, False,
+                None, None, True, None, False, True, parity=backfill,
+            )  # fmt: skip
+        except SystemExit:
+            pass
+
+    payloads = [
+        point.payload
+        for upsert in qdrant.upsert.call_args_list
+        for point in upsert.kwargs.get("points", [])
+        if "text" in (point.payload or {})
+    ]
+    assert [payload.get("section_offset") for payload in payloads] == offsets
+    assert "section_offset" not in payloads[2]
 
 
 def test_backfill_meili_to_qdrant_builds_code_quality_manifest(tmp_path):

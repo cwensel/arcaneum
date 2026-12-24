@@ -169,6 +169,17 @@ class TestToQdrantPoint:
         assert "git_project_name" not in point.payload
         assert "title" not in point.payload
 
+    @pytest.mark.parametrize("offset", [0, 412])
+    def test_section_offset_is_kept_including_zero(self, offset):
+        doc = DualIndexDocument(vectors={"stella": [0.1]}, section_offset=offset)
+
+        assert to_qdrant_point(doc).payload["section_offset"] == offset
+
+    def test_section_offset_is_omitted_when_none(self):
+        doc = DualIndexDocument(vectors={"stella": [0.1]})
+
+        assert "section_offset" not in to_qdrant_point(doc).payload
+
     def test_uses_provided_point_id(self):
         """Test that explicit point_id is used."""
         doc = DualIndexDocument(
@@ -319,6 +330,7 @@ def _every_field_doc() -> DualIndexDocument:
         page_number=4,
         section_type="body",
         section_title="Scanning",
+        section_offset=0,
         project="app",
         branch="main",
         git_project_identifier="app#main",
@@ -382,6 +394,7 @@ class TestQdrantPayloadProjection:
             "git_project_name",
             "git_branch",
             "chunk_count",
+            "section_offset",
             "git_commit_hash",
             "page_count",
             "file_hash",

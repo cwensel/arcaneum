@@ -95,6 +95,7 @@ class DualIndexDocument:
     page_number: Optional[int] = None
     section_type: Optional[str] = None
     section_title: Optional[str] = None
+    section_offset: Optional[int] = None  # heading's text offset; Qdrant only, 0 is valid
     project: Optional[str] = None
     branch: Optional[str] = None
     git_project_identifier: Optional[str] = None
@@ -184,6 +185,9 @@ def to_qdrant_point(doc: DualIndexDocument, point_id: Optional[int] = None):
 
     if doc.section_title:
         payload["section_title"] = doc.section_title
+
+    if doc.section_offset is not None:
+        payload["section_offset"] = doc.section_offset
 
     if doc.project:
         payload["git_project_name"] = doc.project

@@ -1090,7 +1090,10 @@ arc corpus verify MyCorpus --deep --strict --json
   sub-floor chunks, duplicate sources, stale policies, stale extractions,
   incomplete files, and missing quality manifests from persisted index state.
   `kept_sub_floor_chunks` counts short chunks the chunker keeps on purpose, such
-  as a one-entry references section; they are not a defect
+  as a one-entry references section; they are not a defect. A sub-floor chunk
+  that re-indexing would only reproduce still counts, but its file carries the
+  `sub_floor_unrepairable` warning in `--json`, and `repair` does not select the
+  file for it
 - **Deep verification**: `--deep` additionally compares source hashes and PDF
   page counts with files on disk
 

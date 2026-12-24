@@ -9,6 +9,7 @@ from arcaneum.indexing import verify as verify_mod
 from arcaneum.indexing.pdf.chunker import PDFChunker
 from arcaneum.indexing.policy import build_indexing_policy
 from arcaneum.indexing.verify import CollectionVerifier
+from arcaneum.schema.document import DualIndexDocument, to_qdrant_point
 
 
 def _point(payload):
@@ -632,6 +633,129 @@ def test_rechunked_pdf_has_no_sub_floor_defect(qdrant_client, text):
     assert result.sub_floor_chunks == 0
     assert result.kept_sub_floor_chunks > 0
     assert result.is_healthy is True
+
+
+def _verify_indexed_pdf(qdrant_client, payloads, policy):
+    """Verify stored chunks whose file manifest carries ``policy``."""
+    for payload in payloads:
+        payload.setdefault("file_path", "/tmp/paper.pdf")
+        payload.setdefault("chunk_count", len(payloads))
+    manifest = {
+        "file_hash": "content",
+        "chunk_count": len(payloads),
+        "canonical_path": "/tmp/paper.pdf",
+        "store_type": "pdf",
+        "indexing_policy": policy,
+        "quality_manifest": {"quality_warnings": []},
+    }
+    qdrant_client.scroll.side_effect = _scroll_once([_point(payload) for payload in payloads])
+    with (
+        patch.object(verify_mod, "file_manifests_ready", return_value=True),
+        patch.object(
+            verify_mod.MetadataBasedSync,
+            "get_file_manifest_snapshot",
+            return_value={"/tmp/paper.pdf": manifest},
+        ),
+    ):
+        return CollectionVerifier(qdrant_client)._verify_file_collection(
+            collection_name="Dummy",
+            collection_type="pdf",
+            total_points=len(payloads),
+            check_quality=True,
+        )
+
+
+def _indexed_payloads(text):
+    """Chunk ``text`` and return the payloads corpus sync stores for it."""
+    chunks = PDFChunker(
+        {"chunk_size": 400, "char_to_token_ratio": 1, "min_chunk_chars": 200},
+        overlap_percent=0,
+        late_chunking_enabled=False,
+    ).chunk(text, {})
+    return [
+        to_qdrant_point(
+            DualIndexDocument(
+                content=chunk.text,
+                file_path="/tmp/paper.pdf",
+                chunk_index=index,
+                chunk_count=len(chunks),
+                section_type=chunk.metadata["section_type"],
+                section_title=chunk.metadata["section_title"],
+                section_offset=chunk.metadata["section_offset"],
+                vectors={"stub": [1.0]},
+            )
+        ).payload
+        for index, chunk in enumerate(chunks)
+    ]
+
+
+_CURRENT_POLICY = build_indexing_policy("pdf", {"min_chunk_chars": 200})
+_REPEATED_HEADINGS = (
+    f"Introduction\n{_LONG}\n\nReferences\nLamport, Time and clocks.\n\n"
+    f"Appendix A\n{_LONG}\n\nReferences\nCodd, Further normalization.\n\n"
+    f"Appendix B\n{_LONG}\n\nReferences\n{_LONG}"
+)
+# The replacement run is a hard boundary, so the chunker can't merge across it.
+_SPLIT_FROM_NEIGHBOUR = (
+    f"Introduction\n{_LONG}\ufffd\ufffdDiscussion\nBrief remarks.\nReferences\n{_LONG}"
+)
+_SPLIT_FROM_OWN_SECTION = (
+    f"Introduction\n{_LONG}\ufffd\ufffdThe section ends here.\nReferences\n{_LONG}"
+)
+
+
+def test_repeated_headings_verify_complete_from_stored_payloads(qdrant_client):
+    result = _verify_indexed_pdf(
+        qdrant_client, _indexed_payloads(_REPEATED_HEADINGS), _CURRENT_POLICY
+    )
+
+    assert result.sub_floor_chunks == 0
+    assert result.kept_sub_floor_chunks == 2
+    assert result.is_healthy is True
+    assert result.get_items_needing_repair() == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [_SPLIT_FROM_NEIGHBOUR, _SPLIT_FROM_OWN_SECTION],
+    ids=["other-section", "own-section"],
+)
+def test_sub_floor_chunk_at_a_replacement_boundary_is_not_selected_for_repair(qdrant_client, text):
+    """Re-chunking gives the same chunks, so repair would select the file forever."""
+    result = _verify_indexed_pdf(qdrant_client, _indexed_payloads(text), _CURRENT_POLICY)
+
+    assert result.sub_floor_chunks == 1
+    assert result.is_healthy is False
+    assert result.files[0].repair_recommended is False
+    assert result.get_items_needing_repair() == []
+    assert result.files[0].quality_manifest["quality_warnings"] == [
+        "sub_floor_chunks",
+        "sub_floor_unrepairable",
+    ]
+
+
+_STALE_POLICY = {**_CURRENT_POLICY, "chunking": {**_CURRENT_POLICY["chunking"], "id": "old"}}
+
+
+@pytest.mark.parametrize(
+    ("policy", "drop_offsets"),
+    [(_CURRENT_POLICY, True), (_STALE_POLICY, False), (None, False)],
+    ids=["no-offsets", "stale-policy", "no-policy"],
+)
+def test_sub_floor_chunk_that_rechunking_could_change_stays_repairable(
+    qdrant_client, policy, drop_offsets
+):
+    payloads = _indexed_payloads(_SPLIT_FROM_NEIGHBOUR)
+    if drop_offsets:
+        for payload in payloads:
+            payload.pop("section_offset", None)
+
+    result = _verify_indexed_pdf(qdrant_client, payloads, policy)
+
+    assert result.sub_floor_chunks == 1
+    assert result.get_items_needing_repair(include_stale_policy=False) == ["/tmp/paper.pdf"]
+    warnings = result.files[0].quality_manifest["quality_warnings"]
+    assert "sub_floor_unrepairable" not in warnings
 
 
 def test_body_text_starting_with_title_does_not_hide_short_fragment(qdrant_client):

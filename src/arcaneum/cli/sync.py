@@ -4317,6 +4317,7 @@ def _sync_directory_locked(
                                     doc.page_count = chunk_meta.get("page_count")
                                     doc.section_type = chunk_meta.get("section_type")
                                     doc.section_title = chunk_meta.get("section_title")
+                                    doc.section_offset = chunk_meta.get("section_offset")
                                     if chunk_meta.get("extraction_floor"):
                                         doc.extraction_floor = True
                                     doc.ocr_confidence = chunk_meta.get("ocr_confidence")
@@ -4731,7 +4732,7 @@ def _sync_directory_locked(
                                     payload["page_count"] = chunk_meta["page_count"]
                                 if chunk_meta.get("extraction_floor"):
                                     payload["extraction_floor"] = True
-                                for key in ("section_type", "section_title"):
+                                for key in ("section_type", "section_title", "section_offset"):
                                     if chunk_meta.get(key) is not None:
                                         payload[key] = chunk_meta[key]
                                 for key in (
@@ -6014,7 +6015,7 @@ def _backfill_meili_to_qdrant(
                         payload["page_count"] = chunk_meta["page_count"]
                     if chunk_meta.get("extraction_floor"):
                         payload["extraction_floor"] = True
-                    for key in ("section_type", "section_title"):
+                    for key in ("section_type", "section_title", "section_offset"):
                         if chunk_meta.get(key) is not None:
                             payload[key] = chunk_meta[key]
                     for key in (

@@ -817,13 +817,10 @@ class CollectionVerifier:
             source_hash = file_data["source_hash"]
             source_aliases = duplicate_source_paths.get(file_path, [])
             has_duplicate_source = bool(source_aliases)
-            stale_policy = bool(
-                manifests_authoritative
-                and collection_type
-                and not policy_is_current(
-                    file_data["indexing_policy"], collection_type, active_policy
-                )
+            policy_current = bool(collection_type) and policy_is_current(
+                file_data["indexing_policy"], collection_type, active_policy
             )
+            stale_policy = bool(manifests_authoritative and collection_type and not policy_current)
             if stale_policy:
                 stale_policy_count += 1
                 manifest = file_data["quality_manifest"] or {}
@@ -961,6 +958,7 @@ class CollectionVerifier:
 
             sub_floor_for_file = 0
             kept_sub_floor_for_file = 0
+            sub_floor_repairable = False
             if check_quality:
                 policy_config = ((file_data["indexing_policy"] or {}).get("chunking") or {}).get(
                     "config"
@@ -973,9 +971,21 @@ class CollectionVerifier:
                     kept_sub_floor_chunk_count += kept_sub_floor_for_file
                     sub_floor_chunk_count += sub_floor_for_file
                     if sub_floor_for_file:
+                        # Chunking is deterministic: under the current policy a
+                        # repair gives the same chunks (a replacement run can
+                        # leave a short one), so only an older policy or a
+                        # missing section offset makes the file worth repairing.
+                        sub_floor_repairable = not policy_current or any(
+                            title and section_offset is None
+                            for _index, _type, title, section_offset, _length in file_data[
+                                "quality_chunks"
+                            ]
+                        )
                         manifest = file_data["quality_manifest"] or {}
                         warnings = set(manifest.get("quality_warnings", []))
                         warnings.add("sub_floor_chunks")
+                        if not sub_floor_repairable:
+                            warnings.add("sub_floor_unrepairable")
                         manifest["quality_warnings"] = sorted(warnings)
                         file_data["quality_manifest"] = manifest
 
@@ -1018,7 +1028,7 @@ class CollectionVerifier:
                 or has_duplicate_source
                 or fidelity_repair_recommended
                 or quality_manifest_missing
-                or sub_floor_for_file > 0
+                or sub_floor_repairable
                 or dropped_for_file > 0
             )
             non_policy_repair_recommended = other_content_repair or stale_extraction

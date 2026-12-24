@@ -530,3 +530,96 @@ def test_chunks_without_a_searchable_token_are_dropped(filler):
 
 def test_document_without_a_searchable_token_yields_no_chunk():
     assert _floor_chunks("* * *\n" * 100) == []
+
+
+_PROSE = "Players choose strategies and payoffs follow from the profile chosen. " * 60
+_CITATION = "Nash, J. 1950. Equilibrium points in n-person games. PNAS 36: 48-49.\n"
+
+
+def _reference_text(text, *, chunk_size=2500):
+    """Return the source text labelled ``references``, and the chunks."""
+    chunks = _floor_chunks(text, chunk_size=chunk_size)
+    labelled = [c for c in chunks if c.metadata["section_type"] == "references"]
+    return "\n".join(c.text for c in labelled), chunks
+
+
+@pytest.mark.parametrize(
+    "opening",
+    ["Chapter {n}\nGames of Kind {n}\n\n", "Games of Kind {n}\n\n", "## Games of Kind {n}\n\n"],
+    ids=["chapter-heading", "title-only", "markdown-title"],
+)
+def test_references_section_ends_where_the_next_chapter_starts(opening):
+    text = "".join(
+        f"{opening.format(n=n)}{_PROSE}\n\nReferences\n{_CITATION * 5}\n" for n in (1, 2, 3)
+    )
+
+    references, chunks = _reference_text(text)
+
+    assert "Players choose" not in references
+    assert "Games of Kind" not in references
+    assert references.count("Nash, J. 1950.") == 15
+    assert references.count("PNAS 36: 48-49.") == 15
+    resumed = text.index(opening.format(n=2))
+    assert ("body", None, resumed) in {
+        (c.metadata["section_type"], c.metadata["section_title"], c.metadata["section_offset"])
+        for c in chunks
+    }
+
+
+def test_references_section_ends_in_ocr_text_without_blank_lines_or_markdown():
+    prose = "Players choose strategies and payoffs follow\nfrom the profile that they have chosen.\n"
+    text = f"Static Games\n{prose * 40}References\n{_CITATION * 5}Repeated Games\n{prose * 40}"
+
+    references, chunks = _reference_text(text)
+
+    assert "Players choose" not in references
+    assert "Repeated Games" not in references
+    assert references.count("PNAS 36: 48-49.") == 5
+    assert any(c.text.startswith("Repeated Games") for c in chunks)
+
+
+@pytest.mark.parametrize(
+    "last_entry",
+    [
+        "Zadeh, Lotfi. 1965. Fuzzy sets.",
+        "Rabin, M. 1989. Predictions and solution concepts in noncooperative games. Ph.D. dis-\n"
+        "sertation, Department of Economics, MIT.",
+    ],
+    ids=["one-mark", "wrapped"],
+)
+def test_last_reference_entry_stays_with_its_list(last_entry):
+    text = f"References\n{_CITATION * 5}{last_entry}\nRepeated Games\n{_PROSE}"
+
+    references, _ = _reference_text(text)
+
+    assert references.endswith(last_entry)
+
+
+def test_references_section_resuming_in_prose_that_cites_a_work_ends_there():
+    prose = f"As Nash (1950) showed, equilibria exist. {_PROSE}"
+    text = f"References\n{_CITATION * 5}\n{prose}"
+
+    references, _ = _reference_text(text)
+
+    assert "equilibria exist" not in references
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        _CITATION,
+        "[12] Smith, John and Jones, Mary. On the durability of long running systems, 2024.\n\n",
+        "Lamport, Leslie. Time, clocks and the ordering of events in a system. 21: 558–565.\n",
+    ],
+    ids=["author-year", "numbered", "page-range"],
+)
+def test_bibliography_spanning_several_chunks_stays_references_to_its_last_entry(entry):
+    text = f"Conclusion\n{_BODY}\nReferences\n{entry * 60}"
+
+    _, chunks = _reference_text(text, chunk_size=800)
+
+    types = [c.metadata["section_type"] for c in chunks]
+    assert types[0] == "body"
+    assert len(types) > 4
+    assert set(types[1:]) == {"references"}
+    assert chunks[-1].metadata["chunk_end_char"] == len(text.rstrip())

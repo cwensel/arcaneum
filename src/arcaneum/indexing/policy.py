@@ -3,7 +3,7 @@
 from typing import Any, Mapping, Optional
 
 _POLICY_IDS = {
-    "pdf": ("pdf-extraction:v2", "pdf-chunking:v4"),
+    "pdf": ("pdf-extraction:v2", "pdf-chunking:v5"),
     "markdown": ("markdown-extraction:v1", "markdown-semantic:v2"),
     "code": ("code-extraction:v1", "code-ast:v1"),
 }

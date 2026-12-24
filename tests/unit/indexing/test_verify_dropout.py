@@ -527,6 +527,7 @@ def _verify_sections(qdrant_client, sections):
 
 
 _LONG = "Detailed body evidence and analysis. " * 20
+_CITATIONS = "Lamport, L. 1978. Time and clocks. CACM 21: 558-565. " * 14
 
 
 @pytest.mark.parametrize(
@@ -607,7 +608,7 @@ def test_short_fragment_inside_a_references_section_is_a_defect(qdrant_client):
     [
         f"A Title\n\nIntroduction\n{_LONG}\nAcknowledgements\nThanks.\nReferences\nLamport, Time and clocks.",
         "A Title\n\nReferences\nLamport, Time and clocks.",
-        f"References\n{_LONG}\nAcknowledgements\nThanks.\nAppendix A\nNone.\nReferences\n{_LONG}",
+        f"References\n{_CITATIONS}\nAcknowledgements\nThanks.\nAppendix A\nNone.\nReferences\n{_CITATIONS}",
     ],
 )
 def test_rechunked_pdf_has_no_sub_floor_defect(qdrant_client, text):
@@ -693,14 +694,14 @@ _CURRENT_POLICY = build_indexing_policy("pdf", {"min_chunk_chars": 200})
 _REPEATED_HEADINGS = (
     f"Introduction\n{_LONG}\n\nReferences\nLamport, Time and clocks.\n\n"
     f"Appendix A\n{_LONG}\n\nReferences\nCodd, Further normalization.\n\n"
-    f"Appendix B\n{_LONG}\n\nReferences\n{_LONG}"
+    f"Appendix B\n{_LONG}\n\nReferences\n{_CITATIONS}"
 )
 # The replacement run is a hard boundary, so the chunker can't merge across it.
 _SPLIT_FROM_NEIGHBOUR = (
-    f"Introduction\n{_LONG}\ufffd\ufffdDiscussion\nBrief remarks.\nReferences\n{_LONG}"
+    f"Introduction\n{_LONG}\ufffd\ufffdDiscussion\nBrief remarks.\nReferences\n{_CITATIONS}"
 )
 _SPLIT_FROM_OWN_SECTION = (
-    f"Introduction\n{_LONG}\ufffd\ufffdThe section ends here.\nReferences\n{_LONG}"
+    f"Introduction\n{_LONG}\ufffd\ufffdThe section ends here.\nReferences\n{_CITATIONS}"
 )
 
 
@@ -1710,9 +1711,9 @@ def test_quality_floor_marks_garbled_file_exhausted_not_repairable(qdrant_client
     assert result.get_items_needing_repair() == []
 
 
-def test_pdf_v3_chunking_policy_is_stale():
+def test_pdf_v4_chunking_policy_is_stale():
     policy = build_indexing_policy("pdf")
-    assert policy["chunking"]["id"] == "pdf-chunking:v4"
+    assert policy["chunking"]["id"] == "pdf-chunking:v5"
 
-    policy["chunking"]["id"] = "pdf-chunking:v3"
+    policy["chunking"]["id"] = "pdf-chunking:v4"
     assert verify_mod.policy_is_current(policy, "pdf") is False

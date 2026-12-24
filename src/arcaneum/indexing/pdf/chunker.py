@@ -2,6 +2,7 @@
 
 import logging
 import re
+from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -29,7 +30,27 @@ _BODY_HEADINGS = {
     "conclusions",
 }
 
-# A section's type, title and heading offset.
+# What a bibliography is dense in and body text isn't: years, page ranges,
+# "[n]" entry numbers and author initials.
+_CITATION_MARK = re.compile(
+    r"\b(?:1[5-9]|20)\d\d[a-z]?\b"
+    r"|\b\d{1,5}\s*[-\u2013\u2014]\s*\d{1,5}\b"
+    r"|(?m:^[ \t]*(?:[-*][ \t]+)?\[\d+\])"
+    r"|\b[A-Z]\.(?=[\s,)A-Z-])"
+)
+# A references section ends at the first line whose next _CITATION_WINDOW
+# characters hold at most _MAX_BODY_CITATION_MARKS. With less than
+# _MIN_JUDGED_CHARS left there is too little text to judge.
+_CITATION_WINDOW = 800
+_MAX_BODY_CITATION_MARKS = 1
+_MIN_JUDGED_CHARS = 400
+# Longest line still taken for a citation entry rather than a paragraph, and
+# shortest line still taken for one wrapped at the page width.
+_MAX_ENTRY_LINE_CHARS = 400
+_MIN_WRAPPED_LINE_CHARS = 50
+
+# A section's type, title and heading offset. The title is None where body text
+# resumes after a bibliography, and the offset is then where it resumes.
 Section = Tuple[str, Optional[str], Optional[int]]
 # A chunk's source start and end offsets, and the section it is labelled with.
 SectionSpan = Tuple[int, int, Section]
@@ -272,8 +293,12 @@ class PDFChunker:
         return "body"
 
     @classmethod
-    def _section_markers(cls, text: str) -> List[tuple[int, str, str]]:
-        """Return conservative academic section headings and their source offsets."""
+    def _section_markers(cls, text: str) -> List[tuple[int, str, Optional[str]]]:
+        """Return conservative academic section headings and their source offsets.
+
+        A references section also ends without a recognized heading, where its
+        text stops looking like citations: an untitled body marker goes there.
+        """
         markers = []
         known_bare = (
             _REFERENCE_HEADINGS | _ACKNOWLEDGEMENT_HEADINGS | _CONTENTS_HEADINGS | _BODY_HEADINGS
@@ -292,11 +317,62 @@ class PDFChunker:
                 continue
             offset = line_match.start() + len(raw_line) - len(raw_line.lstrip())
             markers.append((offset, cls._section_type(semantic_title), semantic_title))
-        return markers
+
+        bounded: List[tuple[int, str, Optional[str]]] = []
+        section_ends = [*(marker[0] for marker in markers[1:]), len(text)]
+        for marker, section_end in zip(markers, section_ends):
+            bounded.append(marker)
+            if marker[1] == "references":
+                body_offset = cls._references_end(text, marker[0], section_end)
+                if body_offset is not None:
+                    bounded.append((body_offset, "body", None))
+        return bounded
+
+    @staticmethod
+    def _references_end(text: str, heading: int, section_end: int) -> Optional[int]:
+        """Return where body text resumes in a references section, if it does.
+
+        When unsure this ends the section: a bibliography chunk in the search
+        results costs less than a chapter hidden from them.
+        """
+        marks = [match.start() for match in _CITATION_MARK.finditer(text, heading, section_end)]
+        lines = [
+            (match.start(), match.end())
+            for match in re.compile(r"[^\s][^\r\n]*").finditer(text, heading, section_end)
+        ]
+
+        def marks_between(start: int, end: int) -> int:
+            return bisect_left(marks, end) - bisect_left(marks, start)
+
+        def may_be_entry(line: tuple[int, int]) -> bool:
+            return line[1] - line[0] <= _MAX_ENTRY_LINE_CHARS and text[line[0]] != "#"
+
+        for index in range(1, len(lines)):
+            start = lines[index][0]
+            if section_end - start < _MIN_JUDGED_CHARS:
+                return None
+            if marks_between(start, start + _CITATION_WINDOW) > _MAX_BODY_CITATION_MARKS:
+                continue
+
+            # The last entry can itself be this sparse; keep it whole.
+            if marks_between(*lines[index]) and may_be_entry(lines[index]):
+                index += 1
+            if 1 < index < len(lines) and may_be_entry(lines[index]):
+                previous_start, previous_end = lines[index - 1]
+                previous = text[previous_start:previous_end].rstrip()
+                is_wrapped = (
+                    len(previous) >= _MIN_WRAPPED_LINE_CHARS
+                    and previous[-1] not in ".!?"
+                    and text.count("\n", previous_end, lines[index][0]) == 1
+                )
+                if is_wrapped:
+                    index += 1
+            return lines[index][0] if index < len(lines) else None
+        return None
 
     @staticmethod
     def _section_at_offset(
-        markers: List[tuple[int, str, str]], offset: int
+        markers: List[tuple[int, str, Optional[str]]], offset: int
     ) -> tuple[str, Optional[str], Optional[int]]:
         active = None
         for marker in markers:

@@ -9,7 +9,9 @@ import re
 import subprocess
 import sys
 
-KNOWN_AUDIT_VULNS: set[tuple[str, str]] = set()
+# ImageMath integer divide/modulo crash; Arcaneum never calls ImageMath and no fix is released:
+# https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9
+KNOWN_AUDIT_VULNS: set[tuple[str, str]] = {("pillow", "CVE-2026-137940")}
 
 
 def run_check(command: list[str]) -> subprocess.CompletedProcess[str]:

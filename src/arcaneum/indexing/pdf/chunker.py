@@ -30,6 +30,13 @@ _BODY_HEADINGS = {
     "conclusions",
 }
 
+# A heading wholly inside one Markdown emphasis run, such as "1. **Methods**:".
+_EMPHASISED_HEADING = re.compile(
+    r"(?P<number>\d+(?:\.\d+)*[.)]?\s+)?"
+    r"(?P<opener>[*_]{1,3})(?P<inner>[^\s*_](?:[^*]*[^\s*])?)(?P<closer>[*_]{1,3})"
+    r"(?P<colon>:?)"
+)
+
 # What a bibliography is dense in and body text isn't: years, page ranges,
 # "[n]" entry numbers and author initials.
 _CITATION_MARK = re.compile(
@@ -292,6 +299,17 @@ class PDFChunker:
             return "appendix"
         return "body"
 
+    @staticmethod
+    def _without_emphasis(heading: str) -> str:
+        """Return a heading without the emphasis around all of it, else unchanged."""
+        match = _EMPHASISED_HEADING.fullmatch(heading)
+        if match is None:
+            return heading
+        opener, inner = match["opener"], match["inner"]
+        if match["closer"] != opener[::-1] or ("_" in opener and "_" in inner):
+            return heading
+        return f"{match['number'] or ''}{inner}{match['colon']}"
+
     @classmethod
     def _section_markers(cls, text: str) -> List[tuple[int, str, Optional[str]]]:
         """Return conservative academic section headings and their source offsets.
@@ -308,7 +326,7 @@ class PDFChunker:
             title = raw_line.strip()
             if not title:
                 continue
-            semantic_title = re.sub(r"^#{1,6}\s+", "", title).strip()
+            semantic_title = cls._without_emphasis(re.sub(r"^#{1,6}\s+", "", title).strip())
             normalized = re.sub(r"^\d+(?:\.\d+)*[.)]?\s+", "", semantic_title.casefold()).rstrip(
                 ":"
             )

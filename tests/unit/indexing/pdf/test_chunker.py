@@ -623,3 +623,61 @@ def test_bibliography_spanning_several_chunks_stays_references_to_its_last_entry
     assert len(types) > 4
     assert set(types[1:]) == {"references"}
     assert chunks[-1].metadata["chunk_end_char"] == len(text.rstrip())
+
+
+@pytest.mark.parametrize(
+    ("emphasised", "plain"),
+    [
+        ("###### **Abstract**", "###### Abstract"),
+        ("**References**", "References"),
+        ("**References:**", "References:"),
+        ("**References**:", "References:"),
+        ("###### **1 Introduction**", "###### 1 Introduction"),
+        ("## 1. **Introduction**", "## 1. Introduction"),
+        ("_References_", "References"),
+        ("## _**References**_", "## References"),
+        ("***References***", "References"),
+        ("# **Appendix A: Proofs**", "# Appendix A: Proofs"),
+    ],
+)
+def test_emphasised_heading_makes_the_same_section_marker_as_its_plain_form(emphasised, plain):
+    expected = PDFChunker._section_markers(f"{plain}\nText.")
+
+    assert len(expected) == 1
+    assert PDFChunker._section_markers(f"{emphasised}\nText.") == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The **References** are good",
+        "**References** are listed below",
+        "**Appendix A** lists the proofs",
+        "**References** and **Abstract**",
+        "**References*",
+        "**References",
+        "_**References_**",
+        "** References **",
+        "****References****",
+        "**Strategy**",
+    ],
+)
+def test_line_that_is_not_one_emphasised_known_heading_makes_no_marker(line):
+    assert PDFChunker._section_markers(f"{line}\nText.") == []
+
+
+def test_emphasised_headings_bound_a_references_section():
+    text = (
+        f"###### **Abstract**\n{_BODY}\n\n## **References**\n{_CITATION * 5}\n"
+        f"**Introduction**\n{_BODY}"
+    )
+
+    references, chunks = _reference_text(text)
+
+    assert _sections(chunks) == [
+        ("body", "Abstract"),
+        ("references", "References"),
+        ("body", "Introduction"),
+    ]
+    assert references == f"## **References**\n{_CITATION * 5}".rstrip()
+    assert chunks[2].metadata["section_offset"] == text.index("**Introduction**")

@@ -98,10 +98,10 @@ arc index code ~/projects --collection docs
 
 ```python
 {
-  "collection_type": "pdf",      # or "code" - ENFORCED
-  "model": "qwen3-embed",
-  "created_at": "2025-10-27",
-  "created_by": "arcaneum"
+    "collection_type": "pdf",  # or "code" - ENFORCED
+    "model": "qwen3-embed",
+    "created_at": "2025-10-27",
+    "created_by": "arcaneum",
 }
 ```
 
@@ -109,10 +109,10 @@ arc index code ~/projects --collection docs
 
 ```python
 {
-  "store_type": "pdf",           # or "source-code" - DESCRIPTIVE
-  "filename": "document.pdf",
-  "file_path": "/path/to/file",
-  # ... plus type-specific fields
+    "store_type": "pdf",  # or "source-code" - DESCRIPTIVE
+    "filename": "document.pdf",
+    "file_path": "/path/to/file",
+    # ... plus type-specific fields
 }
 ```
 

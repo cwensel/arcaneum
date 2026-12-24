@@ -27,9 +27,7 @@ EXPECTED_COMMANDS = 10
 def plugin_layout_errors(root: Path) -> list[str]:
     """Return every way ``root``'s marketplace entry would ship more than the plugin."""
     errors = []
-    marketplace = json.loads(
-        (root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8")
-    )
+    marketplace = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     source = marketplace["plugins"][0]["source"]
     if not isinstance(source, str) or not source.startswith("./"):
         return [f"source must be a ./-relative path: {source!r}"]
@@ -61,20 +59,14 @@ def plugin_layout_errors(root: Path) -> list[str]:
 
 
 def test_marketplace_ships_only_the_plugin_directory():
-    marketplace = json.loads(
-        (ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8")
-    )
+    marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     assert marketplace["plugins"][0]["source"] == PLUGIN_DIR
     assert plugin_layout_errors(ROOT) == []
 
 
 def test_plugin_manifest_version_matches_marketplace():
-    marketplace = json.loads(
-        (ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8")
-    )
-    plugin = json.loads(
-        (ROOT / "plugin/.claude-plugin/plugin.json").read_text(encoding="utf-8")
-    )
+    marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    plugin = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text(encoding="utf-8"))
     assert plugin["name"] == marketplace["plugins"][0]["name"]
     assert plugin["version"] == marketplace["plugins"][0]["version"]
 

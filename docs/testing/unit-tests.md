@@ -120,12 +120,12 @@ class TestExampleCommand:
         """Test basic command execution."""
         from arcaneum.cli.example import example_command
 
-        with patch('arcaneum.cli.example.create_qdrant_client', return_value=mock_qdrant_client):
-            example_command(arg1='value', output_json=True)
+        with patch("arcaneum.cli.example.create_qdrant_client", return_value=mock_qdrant_client):
+            example_command(arg1="value", output_json=True)
 
         captured = capsys.readouterr()
         output = json.loads(captured.out)
-        assert output['status'] == 'success'
+        assert output["status"] == "success"
 ```
 
 ## Troubleshooting
@@ -138,7 +138,7 @@ Ensure `tests/conftest.py` contains the auto-marking hook:
 def pytest_collection_modifyitems(config, items):
     for item in items:
         test_path = str(item.fspath)
-        if '/tests/unit/' in test_path:
+        if "/tests/unit/" in test_path:
             item.add_marker(pytest.mark.unit)
 ```
 

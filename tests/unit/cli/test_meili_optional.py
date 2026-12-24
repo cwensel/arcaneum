@@ -223,7 +223,9 @@ class TestContainerRestartStatusUpgrade:
             patch("arcaneum.cli.docker._upgrade_qdrant", return_value={"upgraded": False}),
             patch("arcaneum.cli.docker._upgrade_meilisearch") as upgrade_meili,
         ):
-            upgrade_command.callback(meilisearch_url="http://meili", dry_run=False, output_json=True)
+            upgrade_command.callback(
+                meilisearch_url="http://meili", dry_run=False, output_json=True
+            )
         assert not upgrade_meili.called
         payload = json.loads(capsys.readouterr().out)
         assert payload["data"]["qdrant"] == {"upgraded": False}

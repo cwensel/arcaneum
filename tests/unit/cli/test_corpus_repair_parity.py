@@ -243,7 +243,10 @@ def test_repair_counts_duplicate_pdf_aliases_from_manifests(isolated_locks):
     manifests = {
         "/docs/0.pdf": {"file_path": "/docs/0.pdf"},
         "/docs/1.pdf": {"file_path": "/docs/1.pdf"},
-        "/docs/copy-of-1.pdf": {"file_path": "/docs/copy-of-1.pdf", "canonical_path": "/docs/1.pdf"},
+        "/docs/copy-of-1.pdf": {
+            "file_path": "/docs/copy-of-1.pdf",
+            "canonical_path": "/docs/1.pdf",
+        },
     }
 
     result = _run_with_counts(["corpus", "repair", "Docs"], updates, manifests=manifests)

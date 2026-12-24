@@ -91,7 +91,7 @@ class TestTextDisplay:
 
         assert result.exit_code == 0, result.output
         assert "No results found" in result.output
-        assert 'arc search semantic nonexistentterm --corpus Q' in result.output
+        assert "arc search semantic nonexistentterm --corpus Q" in result.output
 
     def test_json_reports_hits_returned_and_the_hint_on_zero(self, stores):
         found = json.loads(_run("checkpoint", "Q", json_output=True).output)

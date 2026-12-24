@@ -253,8 +253,7 @@ def _parse_terms(text: str, quoted: _QuotedValues) -> Iterable[Condition]:
         else:
             hint = " (separate 'in' values with '|')" if previous_op == "in" else ""
             raise FilterError(
-                f"Unparseable term {term!r}: expected key=value, key > value or "
-                f"key:op:value{hint}"
+                f"Unparseable term {term!r}: expected key=value, key > value or key:op:value{hint}"
             )
         key = _check_key(quoted.restore(key.strip()), term)
         condition = _condition(key, op, value, term, quoted)
@@ -388,11 +387,11 @@ def meilisearch_syntax_refusal(expression: str) -> str:
         "IS EMPTY), which only text search on a MeiliSearch corpus accepts. Qdrant takes "
         "terms joined by ',' or AND, each key=value, key op value with op one of >, >=, <, <= "
         "(e.g. page_number >= 39), or key:op:value (e.g. page_number:gt:10), any value "
-        "quoted if it holds a comma; flat JSON (e.g. {\"filename\": \"a.pdf\"}); or Qdrant's "
-        "JSON with must, should and must_not over payload fields, e.g. {\"should\": "
-        "[{\"key\": \"filename\", \"match\": {\"value\": \"a.pdf\"}}, {\"key\": "
-        "\"filename\", \"match\": {\"value\": \"b.pdf\"}}]} for OR, or "
-        "{\"must_not\": [...]} for NOT and !=."
+        'quoted if it holds a comma; flat JSON (e.g. {"filename": "a.pdf"}); or Qdrant\'s '
+        'JSON with must, should and must_not over payload fields, e.g. {"should": '
+        '[{"key": "filename", "match": {"value": "a.pdf"}}, {"key": '
+        '"filename", "match": {"value": "b.pdf"}}]} for OR, or '
+        '{"must_not": [...]} for NOT and !=.'
     )
 
 
@@ -429,9 +428,7 @@ def to_qdrant_text_filter(parsed: Optional[ParsedFilter]) -> Optional[models.Fil
     """
     if isinstance(parsed, NeutralFilter):
         parsed = NeutralFilter(
-            tuple(
-                replace(c, key=_QDRANT_FIELD_NAMES.get(c.key, c.key)) for c in parsed.conditions
-            )
+            tuple(replace(c, key=_QDRANT_FIELD_NAMES.get(c.key, c.key)) for c in parsed.conditions)
         )
     return to_qdrant_filter(parsed)
 

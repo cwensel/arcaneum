@@ -178,7 +178,7 @@ GROWN_TABLE = [
     ("title='it\\'s'", [_match("title", "it's")], 'title = "it\'s"'),
     ('file_path="C:\\\\docs"', [_match("file_path", "C:\\docs")], 'file_path = "C:\\\\docs"'),
     ("author=O'Brien", [_match("author", "O'Brien")], 'author = "O\'Brien"'),
-    ("section=Rock 'n' roll", [_match("section", "Rock 'n' roll")], 'section = "Rock \'n\' roll"'),
+    ("section=Rock 'n' roll", [_match("section", "Rock 'n' roll")], "section = \"Rock 'n' roll\""),
     (
         "filename=The '80s.md,section=O'Brien",
         [_match("filename", "The '80s.md"), _match("section", "O'Brien")],
@@ -420,7 +420,9 @@ _PAYLOAD_NAMES = {"language": "programming_language", "project": "git_project_na
 def _payload_named(condition):
     """``condition`` with each MeiliSearch field name as its Qdrant payload name."""
     if isinstance(condition, models.Filter):
-        return condition.model_copy(update={"should": [_payload_named(c) for c in condition.should]})
+        return condition.model_copy(
+            update={"should": [_payload_named(c) for c in condition.should]}
+        )
     return condition.model_copy(update={"key": _PAYLOAD_NAMES.get(condition.key, condition.key)})
 
 

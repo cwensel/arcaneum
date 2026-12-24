@@ -2490,9 +2490,7 @@ def _configure_remote_embedding(
     A dry run changes nothing, so it does not check (wake, or deploy to) the workers.
     """
     try:
-        configure_remote_embedding(
-            embed_mode, auto_deploy=auto_deploy, check_workers=not dry_run
-        )
+        configure_remote_embedding(embed_mode, auto_deploy=auto_deploy, check_workers=not dry_run)
     except RemoteEmbeddingConfigError as e:
         print_error(f"Invalid remote_embedding configuration: {e}", output_json)
         sys.exit(1)

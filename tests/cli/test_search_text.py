@@ -895,7 +895,9 @@ class TestJSONModeFailureEnvelope:
         monkeypatch.setattr(fulltext, "interaction_logger", MagicMock())
 
         def run(*args):
-            monkeypatch.setattr("sys.argv", ["arc", "search", "text", "q", "--corpus", "DevRef", *args])
+            monkeypatch.setattr(
+                "sys.argv", ["arc", "search", "text", "q", "--corpus", "DevRef", *args]
+            )
             exit_code = main()
             return exit_code, capsys.readouterr()
 
@@ -907,7 +909,10 @@ class TestJSONModeFailureEnvelope:
 
         from meilisearch.errors import MeilisearchApiError
 
-        body = {"message": "Attribute `filename` is not filterable.", "code": "invalid_search_filter"}
+        body = {
+            "message": "Attribute `filename` is not filterable.",
+            "code": "invalid_search_filter",
+        }
         return MeilisearchApiError("bad", SimpleNamespace(status_code=400, text=json.dumps(body)))
 
     def test_bad_filter_json_prints_coded_envelope_and_exits_2(self, run_main):
@@ -979,7 +984,9 @@ class TestQdrantMetadataUnreadable:
         monkeypatch.setattr(fulltext, "interaction_logger", MagicMock())
 
         def run(*args):
-            monkeypatch.setattr("sys.argv", ["arc", "search", "text", "q", "--corpus", "DevRef", *args])
+            monkeypatch.setattr(
+                "sys.argv", ["arc", "search", "text", "q", "--corpus", "DevRef", *args]
+            )
             try:
                 exit_code = main()
             except SystemExit as e:  # the command exits 0 itself on success

@@ -46,10 +46,7 @@ Updated optimizer configuration per collection:
 ```python
 client.update_collection(
     collection_name=collection_name,
-    optimizer_config=OptimizersConfigDiff(
-        default_segment_number=2,
-        max_segment_size=100000
-    )
+    optimizer_config=OptimizersConfigDiff(default_segment_number=2, max_segment_size=100000),
 )
 ```
 
@@ -64,10 +61,9 @@ Enabled for all collections:
 client.update_collection(
     collection_name=collection_name,
     vectors_config={
-        vector_name: VectorParamsDiff(on_disk=True)
-        for vector_name in vectors_config.keys()
+        vector_name: VectorParamsDiff(on_disk=True) for vector_name in vectors_config.keys()
     },
-    hnsw_config=HnswConfigDiff(on_disk=True)
+    hnsw_config=HnswConfigDiff(on_disk=True),
 )
 ```
 
@@ -86,12 +82,8 @@ Enabled int8 quantization for all collections:
 client.update_collection(
     collection_name=collection_name,
     quantization_config=ScalarQuantization(
-        scalar=ScalarQuantizationConfig(
-            type=ScalarType.INT8,
-            quantile=0.99,
-            always_ram=True
-        )
-    )
+        scalar=ScalarQuantizationConfig(type=ScalarType.INT8, quantile=0.99, always_ram=True)
+    ),
 )
 ```
 
@@ -230,7 +222,7 @@ If memory becomes an issue again with larger datasets:
 
 1. **Binary quantization:** 32x compression (vs 4x with scalar), ~95% accuracy
    ```python
-   quantization_config=BinaryQuantization(...)
+   quantization_config = BinaryQuantization(...)
    ```
 
 2. **Reduce Docker limit:** Test with 2GB limit after verifying stability
@@ -241,7 +233,7 @@ If memory becomes an issue again with larger datasets:
 
 3. **Disable quantization RAM cache:** Keep only on-disk vectors
    ```python
-   always_ram=False  # Trade memory for query speed
+   always_ram = False  # Trade memory for query speed
    ```
 
 4. **Collection-specific tuning:** Different configs per collection based on usage patterns

@@ -87,7 +87,8 @@ def send_magic_packet(mac: str, targets: Sequence[Target]) -> None:
 
 
 # Runs on the relay as `python3 - MAC HOST:PORT...`; stdlib only, any Python 3.
-RELAY_SCRIPT = """\
+RELAY_SCRIPT = (
+    """\
 import socket, sys
 mac = bytes.fromhex(sys.argv[1].replace(":", ""))
 packet = b"\\xff" * 6 + mac * 16
@@ -97,7 +98,9 @@ s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 for _ in range(%d):
     for t in targets:
         s.sendto(packet, t)
-""" % REPEATS
+"""
+    % REPEATS
+)
 
 
 def relay_command(relay: str, mac: str, targets: Sequence[Target]) -> list[str]:

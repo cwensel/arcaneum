@@ -17,7 +17,12 @@ from arcaneum.indexing.collection_metadata import (
     METADATA_POINT_ID,
 )
 from arcaneum.retrieval.ascii_folding import fold_to_ascii
-from arcaneum.retrieval.qdrant_text import QdrantTextBackend, text_index_params, tokenize, zero_token
+from arcaneum.retrieval.qdrant_text import (
+    QdrantTextBackend,
+    text_index_params,
+    tokenize,
+    zero_token,
+)
 from arcaneum.schema.document import DualIndexDocument
 from arcaneum.search.filters import parse_filter
 
@@ -125,7 +130,9 @@ class TestTextIndex:
         assert params.stemmer is None
         assert params.stopwords == models.StopwordsSet(custom=PDF_STOP_WORDS)
 
-    @pytest.mark.parametrize("corpus_type, stop_words", [("markdown", PDF_STOP_WORDS), ("code", None)])
+    @pytest.mark.parametrize(
+        "corpus_type, stop_words", [("markdown", PDF_STOP_WORDS), ("code", None)]
+    )
     def test_stop_words_follow_the_corpus_type(self, corpus_type, stop_words):
         params = text_index_params(corpus_type)
         assert (params.stopwords.custom if params.stopwords else None) == stop_words

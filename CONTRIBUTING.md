@@ -271,7 +271,7 @@ Use descriptive branch names:
 
 ```python
 # Create src/arcaneum/cli/foo.py
-@click.group(name='foo')
+@click.group(name="foo")
 def foo_group():
     """Foo management"""
     pass
@@ -281,7 +281,8 @@ def foo_group():
 
 ```python
 from arcaneum.cli.foo import foo_group
-cli.add_command(foo_group, name='foo')
+
+cli.add_command(foo_group, name="foo")
 ```
 
 5. **Add to CLI reference:**

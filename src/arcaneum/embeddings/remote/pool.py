@@ -568,9 +568,7 @@ class RemoteEmbeddingPool:
             if updating
             else "Run `arc models deploy` to update the workers"
         )
-        local = (
-            "rerun with --local-embed (sync, repair) or with ARC_EMBED_ENDPOINTS= " "(any command)"
-        )
+        local = "rerun with --local-embed (sync, repair) or with ARC_EMBED_ENDPOINTS= (any command)"
         if policy == "fail":
             raise RemoteEmbeddingUnavailable(
                 f"No remote embedding endpoint can serve {model}: {details}. {hint}, "

@@ -690,9 +690,7 @@ class TestSemanticSession:
         assert session_env.built == []
         assert not session.resident
 
-    def test_a_failed_first_search_frees_the_slot_and_the_embedder(
-        self, session_env, monkeypatch
-    ):
+    def test_a_failed_first_search_frees_the_slot_and_the_embedder(self, session_env, monkeypatch):
         def uncached(**_kwargs):
             raise session_env.module.ModelNotCachedError("m", FileNotFoundError("m"))
 
@@ -720,9 +718,7 @@ class TestSemanticSession:
         assert session.resident
         assert session_env.slot.exited == 0
 
-    def test_a_first_search_past_the_deadline_keeps_its_cold_load(
-        self, session_env, monkeypatch
-    ):
+    def test_a_first_search_past_the_deadline_keeps_its_cold_load(self, session_env, monkeypatch):
         # The cold load is paid; the next call reuses it rather than reloading.
         clock = {"now": 100.0}
 
@@ -978,12 +974,8 @@ class _NotFound(Exception):
 class TestSearchTextUnreadMetadata:
     """A failed metadata read still searches MeiliSearch, but says so (arcaneum#178)."""
 
-    @pytest.mark.parametrize(
-        "failure", [ConnectionError("refused"), TimeoutError("timed out")]
-    )
-    def test_unreadable_metadata_searches_meilisearch_and_names_qdrant(
-        self, text_client, failure
-    ):
+    @pytest.mark.parametrize("failure", [ConnectionError("refused"), TimeoutError("timed out")])
+    def test_unreadable_metadata_searches_meilisearch_and_names_qdrant(self, text_client, failure):
         from arcaneum.retrieval import search_text
 
         result = search_text(

@@ -185,7 +185,7 @@ result = client.scroll(
     collection_name="code",
     with_payload=["git_project_identifier", "git_commit_hash", "store_type"],
     with_vectors=False,
-    limit=100
+    limit=100,
 )
 
 for point in result[0]:

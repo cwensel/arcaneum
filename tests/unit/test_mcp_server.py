@@ -338,9 +338,7 @@ def test_client_cancelled_stall_does_not_hold_the_exit(server):
     call = {"name": "list_corpora", "arguments": {}}
     proc.send({"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": call})
     time.sleep(1.0)  # the call reaches its worker thread and blocks there
-    proc.send(
-        {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 99}}
-    )
+    proc.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 99}})
     time.sleep(0.5)
     proc.proc.stdin.close()
     # The stalled read sleeps 60 s; the server must exit without waiting for it.

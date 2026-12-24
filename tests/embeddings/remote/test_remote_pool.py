@@ -710,9 +710,7 @@ def test_a_stalled_load_on_a_wake_endpoint_follows_the_policy(cluster, unavailab
     server = cluster.server()
     cluster.hosts[0].load_gate = threading.Event()
     host = SleepingHost(awake=True)
-    pool = sleeping_pool(
-        cluster, port_of(server), host, unavailable=unavailable, loading=0.3
-    )
+    pool = sleeping_pool(cluster, port_of(server), host, unavailable=unavailable, loading=0.3)
     raised = {}
 
     def run():

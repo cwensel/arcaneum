@@ -759,9 +759,7 @@ def corpus_info_command(name: str, output_json: bool):
             try:
                 text_index = QdrantTextBackend(qdrant_client, {name: qdrant_info["type"]})
                 # A display path: reuse the chunk count, not a full-scan exact count.
-                coverage = text_index.coverage(
-                    name, files=False, chunks=qdrant_info["chunk_count"]
-                )
+                coverage = text_index.coverage(name, files=False, chunks=qdrant_info["chunk_count"])
             except Exception as e:
                 errors.append(f"Qdrant text index: {e}")
         else:

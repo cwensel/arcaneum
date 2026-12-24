@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -29,10 +28,18 @@ def lint_count() -> tuple[int, str]:
 
 
 def format_count() -> tuple[int, str]:
-    result = run_check(["ruff", "format", "--check", "."])
+    result = run_check(["ruff", "format", "--check", ".", "--output-format", "json"])
     if result.returncode not in (0, 1):
         return -1, result.stderr or result.stdout
-    return len(re.findall(r"^Would reformat:", result.stdout, flags=re.MULTILINE)), result.stderr
+    try:
+        diagnostics = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError as exc:
+        return -1, f"{exc}\n{result.stdout}\n{result.stderr}"
+    # Notebooks report one diagnostic per cell; the baseline counts files.
+    count = len({diagnostic["filename"] for diagnostic in diagnostics})
+    if result.returncode == 1 and count == 0:
+        return -1, "ruff format --check failed but reported no unformatted files"
+    return count, result.stderr
 
 
 def audit_findings() -> tuple[set[tuple[str, str]], str]:

@@ -121,7 +121,6 @@ def test_markdown_extraction_parses_document_once_with_page_chunks(monkeypatch, 
         page_count=2,
     )
 
-
     text, metadata = PDFExtractor(layout_worker=worker).extract(pdf_path)
 
     assert text == "First page\nSecond page"
@@ -138,7 +137,6 @@ def test_markdown_extraction_disables_layout_for_conversion(monkeypatch, tmp_pat
     pdf_path = tmp_path / "document.pdf"
     pdf_path.write_bytes(b"%PDF-1.4\n")
     worker = _FakeWorker(pages=[{"text": "Plain text", "metadata": {"page_number": 1}}])
-
 
     _, metadata = PDFExtractor(use_layout_analysis=False, layout_worker=worker).extract(pdf_path)
 
@@ -200,7 +198,6 @@ def test_crashed_worker_is_contained_before_truthful_fallback(monkeypatch, tmp_p
     pdf_path.write_bytes(b"%PDF-1.4\n")
     worker = _FakeWorker(error=LayoutWorkerCrashed("exit code 17"))
 
-
     def normalized(self, path):
         # The production worker raises only after terminating and joining its child.
         assert worker.error is not None
@@ -221,7 +218,6 @@ def test_uncontained_worker_blocks_in_process_fallback(monkeypatch, tmp_path):
     pdf_path.write_bytes(b"%PDF-1.4\n")
     worker = _FakeWorker(error=LayoutWorkerContainmentError("pid 123 remained alive"))
     fallback_calls = []
-
 
     def normalized(self, path):
         fallback_calls.append(path)

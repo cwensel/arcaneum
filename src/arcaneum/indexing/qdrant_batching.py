@@ -76,7 +76,10 @@ def iter_upsert_batches(
         size = point_request_bytes(point)
         if size > budget:
             raise OversizedPointError(
-                _payload_field(point, "file_path"), _payload_field(point, "chunk_index"), size, budget
+                _payload_field(point, "file_path"),
+                _payload_field(point, "chunk_index"),
+                size,
+                budget,
             )
         if batch and (len(batch) >= max_count or batch_bytes + size > budget):
             yield batch

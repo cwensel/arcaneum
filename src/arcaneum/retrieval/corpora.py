@@ -468,9 +468,7 @@ class CorpusListing:
         return {"corpora": self.corpora, "service_errors": list(self.service_errors)}
 
 
-def _qdrant_collections(
-    qdrant, details: bool, collections: Dict[str, Dict[str, Any]]
-) -> None:
+def _qdrant_collections(qdrant, details: bool, collections: Dict[str, Dict[str, Any]]) -> None:
     """Fill ``collections`` in place, so a later collection's failure keeps the earlier ones."""
     for col in qdrant.get_collections().collections:
         metadata = get_collection_metadata(qdrant, col.name)
@@ -618,9 +616,7 @@ def list_corpora(
     if not meilisearch_enabled and service_errors and not qdrant_collections:
         from ..cli.errors import ServiceDownError
 
-        raise ServiceDownError(
-            "Qdrant is unreachable: " + service_errors[0].partition(": ")[2]
-        )
+        raise ServiceDownError("Qdrant is unreachable: " + service_errors[0].partition(": ")[2])
 
     # Qdrant answered if it yielded any collection before failing.
     if len(service_errors) == 2 and not qdrant_collections:

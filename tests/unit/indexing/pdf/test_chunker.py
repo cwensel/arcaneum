@@ -567,7 +567,9 @@ def test_references_section_ends_where_the_next_chapter_starts(opening):
 
 
 def test_references_section_ends_in_ocr_text_without_blank_lines_or_markdown():
-    prose = "Players choose strategies and payoffs follow\nfrom the profile that they have chosen.\n"
+    prose = (
+        "Players choose strategies and payoffs follow\nfrom the profile that they have chosen.\n"
+    )
     text = f"Static Games\n{prose * 40}References\n{_CITATION * 5}Repeated Games\n{prose * 40}"
 
     references, chunks = _reference_text(text)

@@ -194,9 +194,7 @@ def _file_filter(file_paths: Sequence[str]):
     return _chunk_filter(
         models.Filter(
             must=[
-                models.FieldCondition(
-                    key="file_path", match=models.MatchAny(any=list(file_paths))
-                )
+                models.FieldCondition(key="file_path", match=models.MatchAny(any=list(file_paths)))
             ]
         )
     )
@@ -301,7 +299,11 @@ class QdrantTextBackend:
         """Every chunk of the file, so the listing always reaches the total."""
         wanted = set(fields)
         documents = [
-            {k: v for k, v in qdrant_payload_to_meilisearch_doc(p.id, p.payload or {}).items() if k in wanted}
+            {
+                k: v
+                for k, v in qdrant_payload_to_meilisearch_doc(p.id, p.payload or {}).items()
+                if k in wanted
+            }
             for p in self._scroll(corpus, _file_filter([file_path]), with_payload=True)
         ]
         return documents, len(documents)

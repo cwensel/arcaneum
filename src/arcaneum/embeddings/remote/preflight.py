@@ -105,7 +105,9 @@ class DeployChild:
         code = self.returncode
         if code is None or code == 0:
             return None
-        return f"auto-deploy failed (exit {code}: {self.last_error() or 'no output'}; log {self.log})"
+        return (
+            f"auto-deploy failed (exit {code}: {self.last_error() or 'no output'}; log {self.log})"
+        )
 
 
 # Endpoint name -> the deploy this process started for it: one per endpoint per

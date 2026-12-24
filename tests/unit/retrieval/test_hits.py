@@ -357,7 +357,9 @@ class TestSearchCoreRoots:
         )
 
         assert qdrant.retrieve.call_count == 1
-        assert [hit["cite"].startswith(("A:/work/", "B:~/")) for hit in result.to_data()["hits"]] == [
+        assert [
+            hit["cite"].startswith(("A:/work/", "B:~/")) for hit in result.to_data()["hits"]
+        ] == [
             True,
             True,
         ]

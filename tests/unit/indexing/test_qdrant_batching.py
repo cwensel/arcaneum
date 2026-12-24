@@ -28,7 +28,9 @@ class RecordingClient:
         self.requests = []
 
     def upsert(self, collection_name, points, wait=True):
-        self.requests.append({"collection_name": collection_name, "points": list(points), "wait": wait})
+        self.requests.append(
+            {"collection_name": collection_name, "points": list(points), "wait": wait}
+        )
 
 
 def _point(n: int, text_bytes: int, file_path: str = "/docs/big.pdf") -> PointStruct:
@@ -127,7 +129,9 @@ def test_an_oversized_point_names_its_file_and_size_and_sends_nothing():
     client = RecordingClient()
 
     with pytest.raises(OversizedPointError) as excinfo:
-        upsert_in_batches(client, "corpus", [small, big], wait=True, max_count=300, max_bytes=budget)
+        upsert_in_batches(
+            client, "corpus", [small, big], wait=True, max_count=300, max_bytes=budget
+        )
 
     assert client.requests == []
     err = excinfo.value

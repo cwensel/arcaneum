@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Tuple
 
+# fmt: off
 ALNUM_RANGES: Tuple[Tuple[int, int], ...] = (
     (0x0030, 0x0039), (0x0041, 0x005A), (0x0061, 0x007A), (0x00AA, 0x00AA), (0x00B2, 0x00B3),
     (0x00B5, 0x00B5), (0x00B9, 0x00BA), (0x00BC, 0x00BE), (0x00C0, 0x00D6), (0x00D8, 0x00F6),
@@ -210,6 +211,7 @@ ALNUM_RANGES: Tuple[Tuple[int, int], ...] = (
     (0x2B820, 0x2CEAD), (0x2CEB0, 0x2EBE0), (0x2EBF0, 0x2EE5D), (0x2F800, 0x2FA1D),
     (0x30000, 0x3134A), (0x31350, 0x33479),
 )
+# fmt: on
 
 WORD_CLASS = "[" + "".join(f"{chr(a)}-{chr(b)}" for a, b in ALNUM_RANGES) + "]"
 """A regular-expression class matching each character Qdrant keeps in a word."""

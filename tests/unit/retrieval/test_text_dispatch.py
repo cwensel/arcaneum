@@ -200,7 +200,9 @@ def test_the_mcp_tool_serves_a_mixed_set(monkeypatch, stores):
     monkeypatch.setattr(mcp_server, "_meili_client", lambda: stores.meili_client)
     monkeypatch.setattr(mcp_server, "_source_roots_client", lambda: stores.qdrant)
 
-    data = mcp_server.ArcTools(allowlist=None).search_text({"query": "scan", "corpora": ["Meili", "Qdrant"]})
+    data = mcp_server.ArcTools(allowlist=None).search_text(
+        {"query": "scan", "corpora": ["Meili", "Qdrant"]}
+    )
 
     assert [(hit["corpus"], hit["cite"]) for hit in data["hits"]] == [
         ("Meili", "Meili:m/a.py"),
@@ -309,9 +311,7 @@ def mixed(stores, monkeypatch):
 
 def test_a_mixed_set_with_a_native_or_names_only_the_qdrant_corpora(mixed):
     with pytest.raises(errors.BadFilterError) as exc_info:
-        mixed.search(
-            "scan", ["Meili", "Q1", "Q2"], filter="filename = a.py OR filename = c.py"
-        )
+        mixed.search("scan", ["Meili", "Q1", "Q2"], filter="filename = a.py OR filename = c.py")
 
     message = str(exc_info.value)
     assert "cannot run on: Q1, Q2" in message

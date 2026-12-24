@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Dict, Tuple
 
+# fmt: off
 _ARMS: Tuple[Tuple[str, Tuple[int, ...]], ...] = (
     ("A", (0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C5, 0x0100, 0x0102, 0x0104, 0x01CD,
         0x01DE, 0x01E0, 0x01FA, 0x0200, 0x0202, 0x0226, 0x023A, 0x1D00, 0x1E00, 0x1EA0, 0x1EA2,
@@ -308,6 +309,7 @@ _ARMS: Tuple[Tuple[str, Tuple[int, ...]], ...] = (
     ("_", (0xFF3F,)),
     ("~", (0x2053, 0xFF5E)),
 )
+# fmt: on
 
 _FOLD: Dict[int, str] = {cp: repl for repl, cps in _ARMS for cp in cps}
 

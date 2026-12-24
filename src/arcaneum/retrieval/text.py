@@ -236,9 +236,7 @@ def search_text(
                 if metadata[corpus] or _collection_exists(qdrant_client, corpus)
             ]
             if held:
-                raise ArcaneumError(
-                    meili_corpora_conflict(replace(settings, enabled=False), held)
-                )
+                raise ArcaneumError(meili_corpora_conflict(replace(settings, enabled=False), held))
 
     backends: Dict[str, "TextBackend"] = {}
     if meili_corpora and meilisearch_enabled is not False:

@@ -333,7 +333,6 @@ def test_list_keeps_the_corpus_name_contract(services):
     assert CORPUS in [c["name"] for c in doc["data"]["corpora"]]
 
 
-
 # -- the listing's chunk count (arcaneum#184) ----------------------------------
 
 

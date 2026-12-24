@@ -52,7 +52,7 @@ dependencies = [
     "pytesseract>=0.3.13",
     "pdf2image>=1.17.0",
     "opencv-python-headless>=4.10.0,<5",  # 5.x untested in OCR preprocessing path
-    "Pillow>=10.0.0",  # Direct use in OCR image pipeline
+    "Pillow>=13.0.0",  # Direct use in OCR image pipeline
     # Source code indexing dependencies (RDR-005)
     # tree-sitter 0.26 and language-pack 1.14 segfault on large Python ASTs on Linux.
     "tree-sitter>=0.25.2,<0.26.0",

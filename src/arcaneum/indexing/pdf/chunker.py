@@ -3,7 +3,7 @@
 import logging
 import re
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,11 @@ _BODY_HEADINGS = {
     "conclusion",
     "conclusions",
 }
+
+# A section's type, title and heading offset.
+Section = Tuple[str, Optional[str], Optional[int]]
+# A chunk's source start and end offsets, and the section it is labelled with.
+SectionSpan = Tuple[int, int, Section]
 
 
 @dataclass
@@ -158,7 +163,11 @@ class PDFChunker:
         when both adjacent regions contain enough meaningful text; other runs
         remain length-preserving spaces to avoid tiny-chunk amplification.
         Source offsets remain coordinates in the original extracted text.
+
+        Chunks whose text yields no full-text token are dropped.
         """
+        from ...retrieval.qdrant_text import zero_token
+
         char_to_token = self.model_config.get("char_to_token_ratio", 3.3)
         chunk_chars = max(1, int(self.chunk_size * char_to_token))
         overlap_chars = max(0, int(self.chunk_overlap * char_to_token))
@@ -176,6 +185,7 @@ class PDFChunker:
             ]
             segment_starts = sorted({0, *section_offsets})
             segment_ends = [*segment_starts[1:], len(normalized_region)]
+            sectioned_spans: List[SectionSpan] = []
             for segment_start, segment_end in zip(segment_starts, segment_ends):
                 segment = normalized_region[segment_start:segment_end]
                 region_spans = self._chunk_region_spans(
@@ -184,22 +194,30 @@ class PDFChunker:
                     overlap_chars=overlap_chars,
                     boundary_window=boundary_window,
                 )
-                # Merge only within one clean section. Replacement runs and
-                # section headings are both hard semantic boundaries.
                 region_spans = self._merge_fragment_spans(region_spans)
-                spans.extend(
-                    (
-                        source_start + segment_start + chunk_start,
-                        source_start + segment_start + chunk_end,
-                    )
-                    for chunk_start, chunk_end in region_spans
+                for chunk_start, chunk_end in region_spans:
+                    chunk_start += source_start + segment_start
+                    chunk_end += source_start + segment_start
+                    section = self._section_at_offset(section_markers, chunk_start)
+                    sectioned_spans.append((chunk_start, chunk_end, section))
+            # A fragment that is all its section holds may join a neighbouring
+            # section, but never across a replacement run.
+            spans.extend(
+                self._merge_lone_section_spans(
+                    sectioned_spans, max_chars=chunk_chars + self.min_chunk_chars
                 )
+            )
 
+        spans = [
+            span
+            for span in spans
+            if not zero_token(text[span[0] : span[1]].replace("\ufffd", " "), "pdf")
+        ]
         chunk_count = len(spans)
         if replacement_omissions["character_count"] and chunk_count == 0:
             replacement_omissions["degraded"] = True
         chunks = []
-        for chunk_index, (chunk_start, chunk_end) in enumerate(spans):
+        for chunk_index, (chunk_start, chunk_end, section) in enumerate(spans):
             source_text = text[chunk_start:chunk_end]
             chunk_text = source_text.replace("\ufffd", " ")
             chunk_metadata = {
@@ -222,9 +240,7 @@ class PDFChunker:
             page_number = self._calculate_page_number(chunk_start, metadata.get("page_boundaries"))
             if page_number is not None:
                 chunk_metadata["page_number"] = page_number
-            section_type, section_title, section_offset = self._section_at_offset(
-                section_markers, chunk_start
-            )
+            section_type, section_title, section_offset = section
             chunk_metadata["section_type"] = section_type
             chunk_metadata["section_title"] = section_title
             chunk_metadata["section_offset"] = section_offset
@@ -402,8 +418,8 @@ class PDFChunker:
         """Merge sub-floor source spans into an adjacent chunk.
 
         Leading and interior fragment runs attach forward. A trailing run
-        attaches backward. If the whole document is shorter than the floor,
-        all spans collapse to the one allowed sub-floor document chunk.
+        attaches backward. If the whole section is shorter than the floor,
+        all spans collapse to one, for ``_merge_lone_section_spans`` to place.
         """
         if not self.min_chunk_chars or len(spans) < 2:
             return spans
@@ -427,6 +443,63 @@ class PDFChunker:
         if merged_count:
             logger.info(
                 "Merged %d PDF fragments below %d chars into adjacent chunks",
+                merged_count,
+                self.min_chunk_chars,
+            )
+        return merged
+
+    def _merge_lone_section_spans(
+        self, spans: List[SectionSpan], *, max_chars: int
+    ) -> List[SectionSpan]:
+        """Merge spans still below the floor into a neighbouring section's span.
+
+        A neighbour of the same section type is preferred, then the one before
+        over the one after, so a leading title block goes forward. The merged
+        span keeps the absorbing span's section, whichever side it is on. A
+        neighbour that would grow past ``max_chars`` is used only when no other
+        is available, so a run of short sections doesn't pile into one chunk.
+
+        Text never moves into or out of a references section, because search
+        excludes those by default: a short references span, and a short span
+        with only references beside it, stay as they are.
+        ``CollectionVerifier`` applies the same rule to tell these kept spans
+        from defects.
+        """
+        merged = list(spans)
+        index = 0
+        while index < len(merged):
+            start, end, section = merged[index]
+            if end - start >= self.min_chunk_chars or section[0] == "references":
+                index += 1
+                continue
+            neighbours = [
+                position
+                for position in (index - 1, index + 1)
+                if 0 <= position < len(merged) and merged[position][2][0] != "references"
+            ]
+            if not neighbours:
+                index += 1
+                continue
+            target = min(
+                neighbours,
+                key=lambda position: (
+                    max(end, merged[position][1]) - min(start, merged[position][0]) > max_chars,
+                    merged[position][2][0] != section[0],
+                    position,
+                ),
+            )
+            target_start, target_end, target_section = merged[target]
+            first = min(index, target)
+            merged[first : first + 2] = [
+                (min(start, target_start), max(end, target_end), target_section)
+            ]
+            # Look at the merged span again: it may still be below the floor.
+            index = first
+
+        merged_count = len(spans) - len(merged)
+        if merged_count:
+            logger.info(
+                "Merged %d PDF sections below %d chars into adjacent sections",
                 merged_count,
                 self.min_chunk_chars,
             )

@@ -1088,7 +1088,9 @@ arc corpus verify MyCorpus --deep --strict --json
 - **Detailed diagnostics**: Shows warnings for configuration issues
 - **PDF quality by default**: Reports garbled/dropout files, dropped or
   sub-floor chunks, duplicate sources, stale policies, stale extractions,
-  incomplete files, and missing quality manifests from persisted index state
+  incomplete files, and missing quality manifests from persisted index state.
+  `kept_sub_floor_chunks` counts short chunks the chunker keeps on purpose, such
+  as a one-entry references section; they are not a defect
 - **Deep verification**: `--deep` additionally compares source hashes and PDF
   page counts with files on disk
 

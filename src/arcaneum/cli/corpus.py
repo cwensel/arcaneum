@@ -1565,6 +1565,8 @@ def corpus_verify_command(
                     for code, count in quality_counts.items()
                     if count
                 ],
+                # Not a warning: the chunker keeps these on purpose.
+                "kept_sub_floor_chunks": getattr(qdrant_result, "kept_sub_floor_chunks", 0),
                 "mode": "deep" if deep else "persisted",
             }
 

@@ -499,83 +499,139 @@ def test_authoritative_markdown_without_quality_manifest_is_healthy(qdrant_clien
     assert result.is_healthy is True
 
 
-def test_short_single_chunk_section_is_not_a_sub_floor_defect(qdrant_client):
-    text = (
-        "Introduction\n"
-        + ("Detailed body evidence and analysis. " * 20)
-        + "\nAcknowledgements\nThanks to the team."
-    )
-    chunks = PDFChunker(
-        {
-            "chunk_size": 120,
-            "chunk_overlap": 0,
-            "char_to_token_ratio": 1,
-            "min_chunk_chars": 200,
-        },
-        overlap_percent=0,
-        late_chunking_enabled=False,
-    ).chunk(text, {})
-    assert any(
-        chunk.metadata["section_type"] == "acknowledgements" and len(chunk.text) < 200
-        for chunk in chunks
-    )
+def _verify_sections(qdrant_client, sections):
+    """Verify one PDF whose chunks are ``(section_type, title, offset, text)``."""
     points = [
         _point(
             {
                 "file_path": "/tmp/paper.pdf",
-                "chunk_index": chunk.chunk_index,
-                "chunk_count": len(chunks),
-                "text": chunk.text,
-                "section_type": chunk.metadata["section_type"],
-                "section_title": chunk.metadata["section_title"],
-                "section_offset": chunk.metadata["section_offset"],
-                "chunk_start_char": chunk.metadata["chunk_start_char"],
+                "chunk_index": index,
+                "chunk_count": len(sections),
+                "text": text,
+                "section_type": section_type,
+                "section_title": title,
+                "section_offset": offset,
             }
         )
-        for chunk in chunks
+        for index, (section_type, title, offset, text) in enumerate(sections)
     ]
     qdrant_client.scroll.side_effect = _scroll_once(points)
-
     with patch.object(verify_mod, "file_manifests_ready", return_value=False):
-        result = CollectionVerifier(qdrant_client)._verify_file_collection(
+        return CollectionVerifier(qdrant_client)._verify_file_collection(
             collection_name="Dummy",
             collection_type="pdf",
             total_points=len(points),
             check_quality=True,
         )
 
-    assert result.sub_floor_chunks == 0
-    assert all(file.sub_floor_chunk_count == 0 for file in result.files)
+
+_LONG = "Detailed body evidence and analysis. " * 20
 
 
-def test_repeated_short_headings_are_distinct_section_occurrences(qdrant_client):
-    qdrant_client.scroll.side_effect = _scroll_once(
+@pytest.mark.parametrize(
+    "sections",
+    [
+        [("unknown", None, None, "A Bare Title"), ("body", "Introduction", 14, _LONG)],
         [
-            _point(
-                {
-                    "file_path": "/tmp/paper.pdf",
-                    "chunk_index": index,
-                    "chunk_count": 2,
-                    "text": f"1. Introduction\nShort section {index}.",
-                    "section_type": "body",
-                    "section_title": "1. Introduction",
-                    "section_offset": index * 100,
-                    "chunk_start_char": index * 100,
-                }
-            )
+            ("body", "Introduction", 0, _LONG),
+            ("acknowledgements", "Acknowledgements", 800, "Thanks to the team."),
+            ("references", "References", 900, _LONG),
+        ],
+    ],
+)
+def test_lone_short_section_with_a_mergeable_neighbour_is_a_sub_floor_defect(
+    qdrant_client, sections
+):
+    result = _verify_sections(qdrant_client, sections)
+
+    assert result.sub_floor_chunks == 1
+    assert result.kept_sub_floor_chunks == 0
+    assert result.is_healthy is False
+    assert result.get_items_needing_repair() == ["/tmp/paper.pdf"]
+
+
+def test_repeated_short_headings_are_sub_floor_defects(qdrant_client):
+    result = _verify_sections(
+        qdrant_client,
+        [
+            ("body", "1. Introduction", index * 100, f"1. Introduction\nShort section {index}.")
             for index in range(2)
-        ]
+        ],
     )
 
-    with patch.object(verify_mod, "file_manifests_ready", return_value=False):
-        result = CollectionVerifier(qdrant_client)._verify_file_collection(
-            collection_name="Dummy",
-            collection_type="pdf",
-            total_points=2,
-            check_quality=True,
-        )
+    assert result.sub_floor_chunks == 2
+
+
+@pytest.mark.parametrize(
+    ("sections", "kept"),
+    [
+        (
+            [
+                ("body", "Conclusion", 0, _LONG),
+                ("references", "References", 800, "References\nLamport, Time and clocks."),
+                ("appendix", "Appendix A", 830, _LONG),
+                ("references", "References", 1600, "References\nCodd, Further normalization."),
+            ],
+            2,
+        ),
+        ([("unknown", None, None, "A Bare Title"), ("references", "References", 14, _LONG)], 1),
+        ([("unknown", None, None, "The whole document.")], 1),
+    ],
+)
+def test_short_spans_the_chunker_keeps_are_counted_but_healthy(qdrant_client, sections, kept):
+    result = _verify_sections(qdrant_client, sections)
 
     assert result.sub_floor_chunks == 0
+    assert result.kept_sub_floor_chunks == kept
+    assert result.files[0].kept_sub_floor_chunk_count == kept
+    assert result.is_healthy is True
+    assert result.get_items_needing_repair() == []
+
+
+def test_short_fragment_inside_a_references_section_is_a_defect(qdrant_client):
+    result = _verify_sections(
+        qdrant_client,
+        [
+            ("references", "References", 0, _LONG),
+            ("references", "References", 0, "[9] Nine."),
+        ],
+    )
+
+    assert result.sub_floor_chunks == 1
+    assert result.kept_sub_floor_chunks == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"A Title\n\nIntroduction\n{_LONG}\nAcknowledgements\nThanks.\nReferences\nLamport, Time and clocks.",
+        "A Title\n\nReferences\nLamport, Time and clocks.",
+        f"References\n{_LONG}\nAcknowledgements\nThanks.\nAppendix A\nNone.\nReferences\n{_LONG}",
+    ],
+)
+def test_rechunked_pdf_has_no_sub_floor_defect(qdrant_client, text):
+    chunks = PDFChunker(
+        {"chunk_size": 400, "char_to_token_ratio": 1, "min_chunk_chars": 200},
+        overlap_percent=0,
+        late_chunking_enabled=False,
+    ).chunk(text, {})
+
+    result = _verify_sections(
+        qdrant_client,
+        [
+            (
+                chunk.metadata["section_type"],
+                chunk.metadata["section_title"],
+                chunk.metadata["section_offset"],
+                chunk.text,
+            )
+            for chunk in chunks
+        ],
+    )
+
+    assert result.sub_floor_chunks == 0
+    assert result.kept_sub_floor_chunks > 0
+    assert result.is_healthy is True
 
 
 def test_body_text_starting_with_title_does_not_hide_short_fragment(qdrant_client):
@@ -1528,3 +1584,11 @@ def test_quality_floor_marks_garbled_file_exhausted_not_repairable(qdrant_client
     assert "garbled_recovery_exhausted" in file_result.quality_manifest["quality_warnings"]
     assert result.is_healthy is False
     assert result.get_items_needing_repair() == []
+
+
+def test_pdf_v3_chunking_policy_is_stale():
+    policy = build_indexing_policy("pdf")
+    assert policy["chunking"]["id"] == "pdf-chunking:v4"
+
+    policy["chunking"]["id"] = "pdf-chunking:v3"
+    assert verify_mod.policy_is_current(policy, "pdf") is False

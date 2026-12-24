@@ -198,6 +198,7 @@ def test_corpus_verify_json_exposes_dropped_chunk_manifest(monkeypatch):
         dropout_items=1,
         dropped_chunks=2,
         sub_floor_chunks=1,
+        kept_sub_floor_chunks=4,
         stale_policy_items=1,
         stale_extraction_items=3,
         quality_manifest_gaps=1,
@@ -259,6 +260,7 @@ def test_corpus_verify_json_exposes_dropped_chunk_manifest(monkeypatch):
             {"code": "stale_extraction_files", "count": 3},
             {"code": "quality_manifest_gaps", "count": 1},
         ],
+        "kept_sub_floor_chunks": 4,
         "mode": "persisted",
     }
     assert output["data"]["service_errors"] == ["MeiliSearch: Server not available"]

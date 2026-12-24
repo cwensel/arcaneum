@@ -269,7 +269,8 @@ def test_zero_indexable_text_is_degraded_even_below_replacement_ratio_threshold(
 
 
 def test_repeated_short_regions_do_not_amplify_chunks_or_manifest_size():
-    text = ("a\ufffd\ufffd") * 10_000
+    # "x", not "a": a chunk of only stop words has no token and is dropped.
+    text = ("x\ufffd\ufffd") * 10_000
 
     chunks = _chunker(chunk_size=1000, overlap_percent=0).chunk(text, {})
 
@@ -398,3 +399,134 @@ def test_numbered_reference_entries_remain_in_reference_section():
     assert len(chunks) > 1
     assert all(chunk.metadata["section_type"] == "references" for chunk in chunks)
     assert all(chunk.metadata["section_title"] == "References" for chunk in chunks)
+
+
+_BODY = "Detailed body evidence and analysis of the measured system. " * 8
+_CITATIONS = "[1] Example, A. A cited work. Conference, 2024. " * 8
+
+
+def _floor_chunks(text, *, chunk_size=1000):
+    chunks = _chunker(chunk_size=chunk_size, overlap_percent=0, min_chunk_chars=200).chunk(text, {})
+    for index, chunk in enumerate(chunks):
+        start = chunk.metadata["chunk_start_char"]
+        end = chunk.metadata["chunk_end_char"]
+        assert chunk.text == text[start:end].replace("\ufffd", " ")
+        assert chunk.chunk_index == chunk.metadata["chunk_index"] == index
+        assert chunk.metadata["chunk_count"] == len(chunks)
+    return chunks
+
+
+def _sections(chunks):
+    return [(c.metadata["section_type"], c.metadata["section_title"]) for c in chunks]
+
+
+def test_leading_title_block_merges_forward_and_keeps_the_absorbing_label():
+    text = f"A Paper Title\nA. Author\n\nIntroduction\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("body", "Introduction")]
+    assert chunks[0].text.startswith("A Paper Title")
+    assert chunks[0].metadata["chunk_start_char"] == 0
+    assert chunks[0].metadata["section_offset"] == text.index("Introduction")
+
+
+def test_heading_only_section_merges_backward_into_the_same_type():
+    text = f"Methods\n{_BODY}\nResults\nDiscussion\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("body", "Methods"), ("body", "Discussion")]
+    assert chunks[0].text.endswith("Results")
+
+
+def test_short_section_prefers_the_same_type_forward_over_another_type_backward():
+    text = f"Appendix A\n{_BODY}\nDiscussion\nBrief.\nConclusion\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("appendix", "Appendix A"), ("body", "Conclusion")]
+    assert chunks[1].text.startswith("Discussion")
+
+
+def test_acknowledgements_before_references_merge_into_the_body():
+    text = f"Conclusion\n{_BODY}\nAcknowledgements\nWe thank all.\nReferences\n{_CITATIONS}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("body", "Conclusion"), ("references", "References")]
+    assert chunks[0].text.endswith("We thank all.")
+    assert chunks[1].text.startswith("References")
+
+
+def test_consecutive_short_sections_merge_until_none_is_below_the_floor():
+    text = f"Title\n\nAbstract\nBrief.\nBackground\nBrief.\nMethods\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("body", "Methods")]
+    assert chunks[0].text == text.strip()
+
+
+def test_short_references_section_is_never_merged():
+    text = f"Conclusion\n{_BODY}\nReferences\n[1] One.\nAppendix A\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert [c.metadata["section_type"] for c in chunks] == ["body", "references", "appendix"]
+    assert chunks[1].text == "References\n[1] One."
+
+
+def test_short_span_with_only_references_neighbours_is_kept():
+    text = f"References\n{_CITATIONS}\nAcknowledgements\nThanks.\nReferences\n{_CITATIONS}"
+
+    chunks = _floor_chunks(text)
+
+    assert [c.metadata["section_type"] for c in chunks] == [
+        "references",
+        "acknowledgements",
+        "references",
+    ]
+    assert chunks[1].text == "Acknowledgements\nThanks."
+
+
+def test_short_section_never_merges_across_a_replacement_boundary():
+    left = f"Introduction\n{_BODY}".strip()
+    text = f"{left}\ufffd\ufffd\ufffdtail words\nReferences\n{_CITATIONS}"
+
+    chunks = _floor_chunks(text)
+
+    assert chunks.replacement_omissions["hard_boundary_count"] == 1
+    assert [c.text for c in chunks][:2] == [left, "tail words"]
+    assert chunks[2].metadata["section_type"] == "references"
+
+
+def test_many_short_sections_do_not_collapse_into_one_oversized_chunk():
+    text = "\n".join(f"Appendix {index}\nA short note on item {index}." for index in range(200))
+
+    chunks = _floor_chunks(text, chunk_size=500)
+
+    assert len(chunks) > 5
+    assert all(200 <= len(chunk.text) <= 500 + 2 * 200 for chunk in chunks)
+
+
+def test_zero_fragment_floor_leaves_short_sections_apart():
+    text = f"Title\n\nIntroduction\n{_BODY}"
+
+    chunks = _chunker(chunk_size=1000, overlap_percent=0).chunk(text, {})
+
+    assert _sections(chunks) == [("unknown", None), ("body", "Introduction")]
+
+
+@pytest.mark.parametrize("filler", [". " * 150, "the and " * 40])
+def test_chunks_without_a_searchable_token_are_dropped(filler):
+    text = f"{filler}\nIntroduction\n{_BODY}"
+
+    chunks = _floor_chunks(text)
+
+    assert _sections(chunks) == [("body", "Introduction")]
+    assert chunks[0].text.startswith("Introduction")
+
+
+def test_document_without_a_searchable_token_yields_no_chunk():
+    assert _floor_chunks("* * *\n" * 100) == []

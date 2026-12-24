@@ -21,7 +21,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchValue
@@ -169,7 +169,8 @@ class FileVerificationResult:
     stale_extraction: bool = False  # extracted by the pre-fix normalized extractor
     stale_extraction_only: bool = False  # stale extraction is the only content defect
     dropped_chunk_count: int = 0  # chunks intentionally omitted during extraction cleanup
-    sub_floor_chunk_count: int = 0  # non-sole chunks below the active fragment floor
+    sub_floor_chunk_count: int = 0  # chunks below the fragment floor that should have merged
+    kept_sub_floor_chunk_count: int = 0  # chunks below the floor the chunker keeps; no defect
     quality_manifest_missing: bool = False
 
     @property
@@ -178,6 +179,38 @@ class FileVerificationResult:
         if self.expected_chunks == 0:
             return 100.0
         return (self.actual_chunks / self.expected_chunks) * 100
+
+
+def _count_sub_floor_chunks(
+    chunks: List[Tuple[int, Any, Any, Any, int]], floor: int
+) -> Tuple[int, int]:
+    """Count one file's chunks below the floor, as (defects, kept by the chunker).
+
+    Each chunk is ``(chunk_index, section_type, section_title, section_offset,
+    length)``. This mirrors ``PDFChunker._merge_lone_section_spans``: a short
+    chunk is kept when it is all of a references section, or when no chunk
+    beside it is outside references. Any other should have been merged.
+    """
+    types_at: Dict[int, Set[Any]] = defaultdict(set)
+    sections: Dict[Tuple[Any, ...], int] = Counter()
+    for index, section_type, title, offset, _length in chunks:
+        types_at[index].add(section_type)
+        sections[(section_type, title, offset)] += 1
+
+    defects = kept = 0
+    for index, section_type, title, offset, length in chunks:
+        if length >= floor:
+            continue
+        if section_type == "references":
+            is_kept = sections[(section_type, title, offset)] == 1
+        else:
+            neighbours = types_at.get(index - 1, set()) | types_at.get(index + 1, set())
+            is_kept = neighbours <= {"references"}
+        if is_kept:
+            kept += 1
+        else:
+            defects += 1
+    return defects, kept
 
 
 @dataclass
@@ -224,6 +257,7 @@ class CollectionVerificationResult:
     stale_extraction_items: int = 0
     dropped_chunks: int = 0  # legacy v1 manifests that omitted whole chunks
     sub_floor_chunks: int = 0
+    kept_sub_floor_chunks: int = 0  # informational; never makes the collection unhealthy
     quality_manifest_gaps: int = 0
     is_healthy: bool = True
     schema_version: Optional[int] = None
@@ -754,6 +788,7 @@ class CollectionVerifier:
         stale_extraction_count = 0
         dropped_chunk_count = 0
         sub_floor_chunk_count = 0
+        kept_sub_floor_chunk_count = 0
         quality_manifest_gap_count = 0
 
         paths_by_source_hash: Dict[str, List[str]] = defaultdict(list)
@@ -925,32 +960,17 @@ class CollectionVerifier:
                     dropped_chunk_count += value
 
             sub_floor_for_file = 0
-            if check_quality and chunk_count > 1:
+            kept_sub_floor_for_file = 0
+            if check_quality:
                 policy_config = ((file_data["indexing_policy"] or {}).get("chunking") or {}).get(
                     "config"
                 ) or {}
                 fragment_floor = policy_config.get("min_chunk_chars", 200)
                 if isinstance(fragment_floor, int) and fragment_floor > 0:
-                    section_chunks: Dict[Tuple[Any, ...], List[int]] = defaultdict(list)
-                    for (
-                        _chunk_order,
-                        section_type,
-                        section_title,
-                        section_offset,
-                        length,
-                    ) in file_data["quality_chunks"]:
-                        section_key = (
-                            (section_type, section_title, section_offset)
-                            if section_offset is not None
-                            else (section_type, section_title)
-                        )
-                        section_chunks[section_key].append(length)
-                    sub_floor_for_file = sum(
-                        length < fragment_floor
-                        for section_lengths in section_chunks.values()
-                        if len(section_lengths) > 1
-                        for length in section_lengths
+                    sub_floor_for_file, kept_sub_floor_for_file = _count_sub_floor_chunks(
+                        file_data["quality_chunks"], fragment_floor
                     )
+                    kept_sub_floor_chunk_count += kept_sub_floor_for_file
                     sub_floor_chunk_count += sub_floor_for_file
                     if sub_floor_for_file:
                         manifest = file_data["quality_manifest"] or {}
@@ -1053,6 +1073,7 @@ class CollectionVerifier:
                     stale_extraction_only=stale_extraction_only,
                     dropped_chunk_count=dropped_for_file,
                     sub_floor_chunk_count=sub_floor_for_file,
+                    kept_sub_floor_chunk_count=kept_sub_floor_for_file,
                     quality_manifest_missing=quality_manifest_missing,
                 )
             )
@@ -1073,6 +1094,7 @@ class CollectionVerifier:
             stale_extraction_items=stale_extraction_count,
             dropped_chunks=dropped_chunk_count,
             sub_floor_chunks=sub_floor_chunk_count,
+            kept_sub_floor_chunks=kept_sub_floor_chunk_count,
             quality_manifest_gaps=quality_manifest_gap_count,
             is_healthy=(
                 incomplete_count == 0
